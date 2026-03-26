@@ -10,6 +10,10 @@ class DataBase:
     
 
     def table_setup(self):
+        """
+        Initialization of the commands table, populates with default opcodes.
+        Uses either INSERT or IGNORE to make sure it can be run multiple times safely.
+        """
         with sqlite3.connect(self._db_path) as conn:
             cursor = conn.cursor()
 
@@ -33,7 +37,8 @@ class DataBase:
             ("110", "Raise Arm"),
             ("111", "Lower Arm"),
             ]
-
+            #  executemany used here over a loop of execute() calls to strengthen scalablility and efficency.
+            #all of the insertions will be executed in one single batch
             cursor.executemany(
                 "INSERT OR IGNORE INTO commands (opcode, action) VALUES (?, ?)",
                 opcodes
@@ -43,9 +48,16 @@ class DataBase:
     
     
     def get_action_for_opcode(self, opcode: str) -> str | None:
+        """
+        Retrieval of the corresponding robot action given a 3-bit opcode.
+
+        type hint -> str | None: to indicate that the function will return either a string or nothing at all
+        typing module import no longer needed.
+        """
         try:
           with sqlite3.connect(self._db_path) as conn:
               cursor = conn.cursor()
+              #use of parameterized query ? stops SQL injections from happening.
               cursor.execute("SELECT action FROM commands WHERE opcode = ?", (opcode,))
               result = cursor.fetchone()
               if result is None:

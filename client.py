@@ -4,6 +4,10 @@ from tkinter import messagebox
 import logging
 
 class RobotClient:
+    """
+    Has the TCP networking logic
+    It has a persistent socket connection to the server for low latency and efficient command transmissions.
+    """
 
     def __init__(self, host, port):
         self._host = host
@@ -12,21 +16,35 @@ class RobotClient:
         self._socket = None
     
 
-    def connect(self, host, port):
+    def connect(self):
+           #timeout so the gui doesnt hangout if the server happens to be down
            self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-           self._socket.connect((host,port))
+           self._socket.settimeout(3.0)
+           self._socket.connect((self._host, self._port))
+           #the timeout will get removed after a sucessfull connection
+           self._socket.settimeout(None)
+          
     
 
-    def send_command(self, opcode):
-        #ai assistance used here, made a suggestion of making a fresh socket for each command instead of resuing one connection
-        #This action was needed because the server will close the connection after each response, so the reuse of the same socket will cause a broken pipe error to occur.
-        self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self._socket.connect((self._host, self._port))
+    def send_command(self, opcode:str) -> str:
+        """
+        Transmission of opcode over the persistent socket
+        
+        AI design implementation into my architecture: Reused the old socket for all commands, instead of opening and closing a new socket for each button clicked.
+        This greatly improves the efficiency of the networ and prevents the port from getting overworked.
+        """
+        
+        if not self._socket:
+             raise ConnectionError("No active socket connection.")
+        
         self._socket.sendall(opcode.encode('utf-8'))
         data = self._socket.recv(1024)
-        self._socket.close()
-        converted = data.decode('utf-8').strip()
-        return converted
+
+        #handling for the case where the server unexpectedly drops
+        if not data:
+             raise ConnectionAbortedError("Server closed the connection.")
+        
+        return data.decode('utf-8').strip()
 
     
     
@@ -40,6 +58,10 @@ class RobotClient:
 
 
 class RobotGui:
+     """
+     This is the gui for the entire program
+     It seperates the display logic away from the networking logic to ensure modularity.
+     """
      
      def __init__(self, root):
           self._root = root
@@ -140,7 +162,7 @@ class RobotGui:
 
             #client creation + connection
             self._client = RobotClient(host, port)
-            self._client.connect(host, port)
+            self._client.connect()
             self._connect_btn.config(text="Disconnect")
             logging.info(f"Connected to {host}:{port}")
         except Exception as e:
